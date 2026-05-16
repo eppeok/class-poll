@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Class Poll — Live Voting</title>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#06090f;--card:#0c1220;--border:#1a2840;--text:#e2e8f0;--dim:#64748b;--sub:#94a3b8;--blue:#3b82f6;--green:#22c55e;--yellow:#f59e0b;--red:#ef4444;--purple:#a78bfa;--pink:#ec4899}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+#stars{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.star{position:absolute;border-radius:50%;background:#fff;animation:twinkle var(--d,3s) var(--delay,0s) infinite alternate}
+@keyframes twinkle{from{opacity:.1}to{opacity:.6}}
+nav{position:sticky;top:0;z-index:100;background:#06090fee;backdrop-filter:blur(16px);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;gap:10px;height:56px}
+.nav-back{font-size:.8rem;font-weight:700;color:var(--dim);text-decoration:none;padding:5px 12px;border:1px solid var(--border);border-radius:20px;transition:color .2s}
+.nav-back:hover{color:var(--text)}
+.nav-title{font-size:1.1rem;font-weight:900;background:linear-gradient(90deg,var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-right:auto}
+.screen{display:none;position:relative;z-index:1;max-width:640px;margin:0 auto;padding:36px 20px}
+.screen.active{display:block}
+.role-cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:28px}
+.role-card{background:var(--card);border:2px solid var(--border);border-radius:20px;padding:28px 20px;text-align:center;cursor:pointer;transition:all .25s}
+.role-card:hover{transform:translateY(-4px)}
+.role-card.teacher:hover{border-color:var(--blue)}
+.role-card.student:hover{border-color:var(--purple)}
+.role-icon{font-size:2.8rem;margin-bottom:10px}
+.role-name{font-size:1rem;font-weight:800;margin-bottom:4px}
+.role-desc{font-size:.8rem;color:var(--dim)}
+.label{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;color:var(--blue);margin-bottom:8px}
+input[type=text]{background:#111827;border:1px solid var(--border);color:#fff;border-radius:10px;padding:10px 14px;font-size:.9rem;width:100%;outline:none;transition:border-color .2s;font-family:inherit;margin-bottom:14px}
+input:focus{border-color:var(--blue)}
+.option-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.option-row input{margin-bottom:0;flex:1}
+.opt-letter{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.85rem;flex-shrink:0}
+.del-opt{background:none;border:none;color:var(--dim);cursor:pointer;font-size:1rem;padding:4px 8px;border-radius:6px;transition:color .2s}
+.del-opt:hover{color:var(--red)}
+.big-btn{width:100%;padding:14px;border-radius:14px;border:none;font-size:1rem;font-weight:800;cursor:pointer;transition:all .2s;margin-top:8px}
+.big-btn:hover{transform:translateY(-2px);filter:brightness(1.1)}
+.big-btn.blue{background:linear-gradient(135deg,var(--blue),var(--purple));color:#fff}
+.big-btn.ghost{background:var(--card);border:1px solid var(--border);color:var(--text)}
+.add-opt-btn{background:transparent;border:1px dashed var(--border);color:var(--dim);border-radius:10px;padding:9px;width:100%;cursor:pointer;font-size:.85rem;transition:all .2s;margin-bottom:16px}
+.add-opt-btn:hover{border-color:var(--blue);color:var(--text)}
+/* Live poll */
+.code-box{background:var(--card);border:2px solid var(--blue);border-radius:20px;padding:24px;text-align:center;margin-bottom:20px}
+.code-lbl{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:2px;color:var(--dim);margin-bottom:8px}
+.code-num{font-size:3.5rem;font-weight:900;letter-spacing:10px;color:var(--blue)}
+.code-hint{font-size:.78rem;color:var(--sub);margin-top:6px}
+.poll-q{font-size:1.1rem;font-weight:800;margin-bottom:16px;padding:16px;background:var(--card);border-radius:12px;border-left:3px solid var(--blue)}
+.total-count{font-size:.85rem;color:var(--dim);margin-bottom:16px}
+.bar-row{margin-bottom:12px}
+.bar-label-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:.88rem;font-weight:700}
+.bar-count{font-size:.78rem;color:var(--dim)}
+.bar-bg{height:36px;background:var(--border);border-radius:8px;overflow:hidden;position:relative}
+.bar-fill{height:100%;border-radius:8px;transition:width .4s ease;display:flex;align-items:center;padding-left:10px;font-size:.8rem;font-weight:800;color:#000;min-width:0}
+.bar-pct{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:.8rem;font-weight:800;color:var(--text)}
+.opt-colors{background:var(--blue),var(--green),var(--yellow),var(--red),var(--purple),var(--pink)}
+/* Student vote buttons */
+.vote-btn{width:100%;padding:18px;border-radius:14px;border:none;font-size:1.1rem;font-weight:800;cursor:pointer;transition:all .2s;margin-bottom:10px;text-align:left;display:flex;align-items:center;gap:12px}
+.vote-btn:hover{transform:translateX(4px)}
+.vote-btn.selected{outline:3px solid #fff;transform:scale(1.02)}
+.v-letter{width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;font-weight:900;flex-shrink:0}
+/* Closed */
+.closed-banner{background:#1f0a0a;border:1px solid var(--red);border-radius:12px;padding:14px;text-align:center;color:var(--red);font-weight:700;margin-bottom:16px}
+.code-input-big{width:100%;text-align:center;font-size:2rem;font-weight:900;letter-spacing:8px;background:#111827;border:2px solid var(--border);color:#fff;border-radius:12px;padding:12px;outline:none;transition:border-color .2s;margin-bottom:14px}
+.code-input-big:focus{border-color:var(--purple)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e293b;border:1px solid var(--border);border-radius:50px;padding:10px 24px;font-size:.9rem;font-weight:600;z-index:999;transition:opacity .3s;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stars"></div>
+<nav>
+  <a href="https://eppeok.github.io" class="nav-back">← All Tools</a>
+  <div class="nav-title">📊 Class Poll</div>
+</nav>
+
+<!-- ROLE PICK -->
+<div id="screen-role" class="screen active">
+  <h1>📊 Class Poll</h1>
+  <p style="color:var(--sub);margin-top:6px">Live voting in 30 seconds. No app needed.</p>
+  <div class="role-cards">
+    <div class="role-card teacher" onclick="showScreen('teacher-create')">
+      <div class="role-icon">👩‍🏫</div>
+      <div class="role-name">I'm a Teacher</div>
+      <div class="role-desc">Create a poll and watch votes live</div>
+    </div>
+    <div class="role-card student" onclick="showScreen('student-join')">
+      <div class="role-icon">🧑‍🎓</div>
+      <div class="role-name">I'm a Student</div>
+      <div class="role-desc">Enter the code on the board to vote</div>
+    </div>
+  </div>
+</div>
+
+<!-- TEACHER CREATE -->
+<div id="screen-teacher-create" class="screen">
+  <h2 style="font-size:1.4rem;font-weight:900;margin-bottom:20px">✏️ Create a Poll</h2>
+  <div class="label">Question</div>
+  <input type="text" id="poll-question" placeholder="e.g. Which revision method works best for you?" maxlength="120"/>
+  <div class="label">Options</div>
+  <div id="options-list">
+    <div class="option-row"><div class="opt-letter" style="background:#1e3a5f;color:var(--blue)">A</div><input type="text" placeholder="Option A" class="opt-input" maxlength="60"/><button class="del-opt" onclick="delOpt(this)">✕</button></div>
+    <div class="option-row"><div class="opt-letter" style="background:#14532d;color:var(--green)">B</div><input type="text" placeholder="Option B" class="opt-input" maxlength="60"/><button class="del-opt" onclick="delOpt(this)">✕</button></div>
+    <div class="option-row"><div class="opt-letter" style="background:#2a1f00;color:var(--yellow)">C</div><input type="text" placeholder="Option C" class="opt-input" maxlength="60"/><button class="del-opt" onclick="delOpt(this)">✕</button></div>
+  </div>
+  <button class="add-opt-btn" onclick="addOpt()">+ Add Option</button>
+  <button class="big-btn blue" onclick="createPoll()">Launch Poll →</button>
+  <button class="big-btn ghost" onclick="showScreen('role')">← Back</button>
+</div>
+
+<!-- TEACHER LIVE -->
+<div id="screen-teacher-live" class="screen" style="max-width:760px">
+  <div class="code-box">
+    <div class="code-lbl">Share this code</div>
+    <div class="code-num" id="live-code">----</div>
+    <div class="code-hint">Students go to <strong>eppeok.github.io/class-poll</strong></div>
+  </div>
+  <div class="poll-q" id="live-q-text"></div>
+  <div class="total-count" id="live-total">0 votes</div>
+  <div id="live-bars"></div>
+  <div style="display:flex;gap:10px;margin-top:20px">
+    <button class="big-btn ghost" style="margin-top:0" onclick="closePoll()">🔒 Close Poll</button>
+    <button class="big-btn blue" style="margin-top:0" onclick="showScreen('teacher-create')">New Poll +</button>
+  </div>
+</div>
+
+<!-- STUDENT JOIN -->
+<div id="screen-student-join" class="screen">
+  <h2 style="font-size:1.4rem;font-weight:900;margin-bottom:8px">Enter the code</h2>
+  <p style="color:var(--sub);margin-bottom:20px">Your teacher has a 4-digit code on the board.</p>
+  <input type="text" id="student-name" placeholder="Your name..." maxlength="16"/>
+  <input type="number" class="code-input-big" id="join-code" placeholder="1234" maxlength="4"/>
+  <button class="big-btn blue" onclick="joinPoll()">Join →</button>
+  <button class="big-btn ghost" onclick="showScreen('role')">← Back</button>
+</div>
+
+<!-- STUDENT VOTE -->
+<div id="screen-student-vote" class="screen">
+  <div class="poll-q" id="student-q-text"></div>
+  <div id="vote-options"></div>
+  <button class="big-btn blue" id="vote-submit-btn" onclick="submitVote()" style="display:none">Submit Vote ✓</button>
+</div>
+
+<!-- STUDENT DONE -->
+<div id="screen-student-done" class="screen" style="text-align:center">
+  <div style="font-size:5rem;margin-bottom:16px;animation:pop .4s ease-out">✅</div>
+  <h2 style="font-size:1.6rem;font-weight:900;margin-bottom:8px">Vote submitted!</h2>
+  <p style="color:var(--sub)">Your teacher can see the results live.</p>
+</div>
+
+<div class="toast" id="toast" style="opacity:0"></div>
+<script>
+let db;
+try{
+  if(!firebase.apps.length) firebase.initializeApp({apiKey:"AIzaSyAfflbNLrrn95tPvLW0bzR8Q4iAqOKUOrM",authDomain:"sdvb-d16b2.firebaseapp.com",databaseURL:"https://sdvb-d16b2-default-rtdb.firebaseio.com",projectId:"sdvb-d16b2",storageBucket:"sdvb-d16b2.firebasestorage.app",messagingSenderId:"1007920126855",appId:"1:1007920126855:web:4d5fd1d73d311bd694d122"});
+  db=firebase.database();
+}catch(e){console.warn('Firebase',e);}
+
+(()=>{const c=document.getElementById('stars');for(let i=0;i<70;i++){const s=document.createElement('div');s.className='star';const sz=Math.random()*2+1;s.style.cssText=`width:${sz}px;height:${sz}px;left:${Math.random()*100}%;top:${Math.random()*100}%;--d:${2+Math.random()*4}s;--delay:${Math.random()*4}s;opacity:.3`;c.appendChild(s);}})();
+
+const OPT_COLORS=[['#1e3a5f','#3b82f6'],['#14532d','#22c55e'],['#2a1f00','#f59e0b'],['#2a0a18','#ec4899'],['#1a0a2e','#a78bfa'],['#1f0a0a','#ef4444']];
+const LETTERS='ABCDEF';
+let liveListener=null, pollCode=null, selectedOption=null;
+
+function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById('screen-'+id).classList.add('active');}
+function toast(msg,ms=2500){const el=document.getElementById('toast');el.textContent=msg;el.style.opacity='1';setTimeout(()=>el.style.opacity='0',ms);}
+function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function genCode(){return String(Math.floor(1000+Math.random()*9000));}
+
+function getOpts(){return [...document.querySelectorAll('.opt-input')].map(i=>i.value.trim()).filter(v=>v);}
+
+function addOpt(){
+  const list=document.getElementById('options-list');
+  const n=list.children.length;
+  if(n>=6){toast('Max 6 options');return;}
+  const [bg,col]=OPT_COLORS[n]||OPT_COLORS[0];
+  const div=document.createElement('div');
+  div.className='option-row';
+  div.innerHTML=`<div class="opt-letter" style="background:${bg};color:${col}">${LETTERS[n]}</div><input type="text" placeholder="Option ${LETTERS[n]}" class="opt-input" maxlength="60"/><button class="del-opt" onclick="delOpt(this)">✕</button>`;
+  list.appendChild(div);
+}
+
+function delOpt(btn){
+  if(document.querySelectorAll('.opt-input').length<=2){toast('Need at least 2 options');return;}
+  btn.closest('.option-row').remove();
+  // Re-letter
+  document.querySelectorAll('.opt-letter').forEach((el,i)=>{el.textContent=LETTERS[i];const [bg,col]=OPT_COLORS[i]||OPT_COLORS[0];el.style.background=bg;el.style.color=col;});
+}
+
+async function createPoll(){
+  const q=(document.getElementById('poll-question').value||'').trim();
+  const opts=getOpts();
+  if(!q){toast('Add a question!');return;}
+  if(opts.length<2){toast('Add at least 2 options');return;}
+  if(!db){toast('No internet');return;}
+  if(liveListener&&pollCode) db.ref('polls/'+pollCode+'/votes').off('value',liveListener);
+  const code=genCode();
+  pollCode=code;
+  const votes={};
+  opts.forEach((_,i)=>{votes[LETTERS[i]]=0;});
+  try{
+    await db.ref('polls/'+code).set({question:q,options:opts,votes,active:true,createdAt:firebase.database.ServerValue.TIMESTAMP});
+  }catch(e){toast('Could not create poll');return;}
+  document.getElementById('live-code').textContent=code;
+  document.getElementById('live-q-text').textContent=q;
+  document.getElementById('live-total').textContent='0 votes';
+  renderBars(opts,votes,0);
+  // Listen live
+  liveListener=db.ref('polls/'+code+'/votes').on('value',snap=>{
+    const v=snap.val()||{};
+    const total=Object.values(v).reduce((a,b)=>a+(b||0),0);
+    document.getElementById('live-total').textContent=total+' vote'+(total!==1?'s':'');
+    renderBars(opts,v,total);
+  });
+  showScreen('teacher-live');
+}
+
+function renderBars(opts,votes,total){
+  document.getElementById('live-bars').innerHTML=opts.map((opt,i)=>{
+    const letter=LETTERS[i];
+    const count=votes[letter]||0;
+    const pct=total>0?Math.round(count/total*100):0;
+    const [,col]=OPT_COLORS[i]||OPT_COLORS[0];
+    return `<div class="bar-row">
+      <div class="bar-label-row"><span>${letter}. ${escHtml(opt)}</span><span class="bar-count">${count} vote${count!==1?'s':''}</span></div>
+      <div class="bar-bg">
+        <div class="bar-fill" style="width:${pct}%;background:${col}">${pct>15?letter:''}</div>
+        <div class="bar-pct">${pct}%</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function closePoll(){
+  if(!pollCode||!db) return;
+  db.ref('polls/'+pollCode+'/votes').off('value',liveListener);
+  liveListener=null;
+  await db.ref('polls/'+pollCode+'/active').set(false).catch(()=>{});
+  pollCode=null;
+  showScreen('teacher-create');
+  toast('Poll closed ✓');
+}
+
+async function joinPoll(){
+  const name=(document.getElementById('student-name').value||'').trim().slice(0,16);
+  const code=(document.getElementById('join-code').value||'').trim();
+  if(!name){toast('Enter your name');return;}
+  if(code.length!==4){toast('Enter the 4-digit code');return;}
+  if(!db){toast('No internet');return;}
+  try{
+    const snap=await db.ref('polls/'+code).once('value');
+    const poll=snap.val();
+    if(!poll){toast('❌ Poll not found');return;}
+    if(!poll.active){toast('❌ This poll is closed');return;}
+    document.getElementById('student-q-text').textContent=poll.question;
+    const opts=poll.options||[];
+    selectedOption=null;
+    document.getElementById('vote-options').innerHTML=opts.map((opt,i)=>{
+      const letter=LETTERS[i];
+      const [bg,col]=OPT_COLORS[i]||OPT_COLORS[0];
+      return `<button class="vote-btn" data-letter="${letter}" onclick="selectOpt(this,'${letter}')" style="background:${bg};color:${col};border:2px solid ${col}33">
+        <div class="v-letter">${letter}</div>${escHtml(opt)}
+      </button>`;
+    }).join('');
+    document.getElementById('vote-submit-btn').style.display='none';
+    window._pollCode=code;
+    window._voterName=name;
+    showScreen('student-vote');
+  }catch(e){toast('Could not join — check connection');}
+}
+
+function selectOpt(btn,letter){
+  selectedOption=letter;
+  document.querySelectorAll('.vote-btn').forEach(b=>b.classList.remove('selected'));
+  btn.classList.add('selected');
+  document.getElementById('vote-submit-btn').style.display='block';
+}
+
+async function submitVote(){
+  if(!selectedOption){toast('Pick an option first');return;}
+  if(!db){toast('No internet');return;}
+  try{
+    await db.ref('polls/'+window._pollCode+'/votes/'+selectedOption).transaction(n=>(n||0)+1);
+    showScreen('student-done');
+  }catch(e){toast('Could not submit — check connection');}
+}
+</script>
+</body>
+</html>
