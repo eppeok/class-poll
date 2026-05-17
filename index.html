@@ -279,11 +279,18 @@ function selectOpt(btn,letter){
 async function submitVote(){
   if(!selectedOption){toast('Pick an option first');return;}
   if(!db){toast('No internet');return;}
+  // prevent double voting
+  const voteKey='poll_voted_'+window._pollCode;
+  if(localStorage.getItem(voteKey)){toast('You already voted!');showScreen('student-done');return;}
   try{
     await db.ref('polls/'+window._pollCode+'/votes/'+selectedOption).transaction(n=>(n||0)+1);
+    localStorage.setItem(voteKey,'1');
     showScreen('student-done');
   }catch(e){toast('Could not submit — check connection');}
 }
+window.addEventListener('beforeunload',()=>{
+  if(liveListener&&pollCode) db.ref('polls/'+pollCode+'/votes').off('value',liveListener);
+});
 </script>
 </body>
 </html>
